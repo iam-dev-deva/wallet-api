@@ -1,5 +1,5 @@
 # Wallet API
-
+Live demo: https://wallet-api-q3mb.onrender.com (docs at /docs/)
 A Node.js wallet service that stores balances in integer paise (100 paise per
 rupee). It uses Node.js 22+, Express, and SQLite via better-sqlite3.
 
