@@ -1,0 +1,495 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Wallet API",
+    "version": "1.0.0",
+    "description": "Manage wallet accounts and move money in integer paise."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "summary": "Check that the server is running",
+        "responses": {
+          "201": {
+            "description": "Server is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Server is running"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts": {
+      "post": {
+        "summary": "Create an account",
+        "responses": {
+          "201": {
+            "description": "Created with zero balance. The response includes the name if supplied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "balancePaise"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/components/schemas/PositiveInteger"
+                    },
+                    "balancePaise": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A nonblank account name. Surrounding whitespace is trimmed."
+                    }
+                  }
+                },
+                "example": {
+                  "id": 1,
+                  "name": "Savings",
+                  "balancePaise": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A nonblank account name. Surrounding whitespace is trimmed."
+                  }
+                }
+              },
+              "example": {
+                "name": "Savings"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List accounts",
+        "responses": {
+          "200": {
+            "description": "Accounts ordered by ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountDetails"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 1,
+                    "name": "Savings",
+                    "balancePaise": 0
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/accounts/{id}/balance": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AccountId"
+        }
+      ],
+      "get": {
+        "summary": "Read an account balance",
+        "responses": {
+          "200": {
+            "description": "Current account balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                },
+                "example": {
+                  "id": 1,
+                  "balancePaise": 1000
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/accounts/{id}/deposits": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AccountId"
+        }
+      ],
+      "post": {
+        "summary": "Deposit paise into an account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amountPaise"
+                ],
+                "properties": {
+                  "amountPaise": {
+                    "$ref": "#/components/schemas/PositiveInteger"
+                  }
+                }
+              },
+              "example": {
+                "amountPaise": 1000
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated account balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                },
+                "example": {
+                  "id": 1,
+                  "balancePaise": 1000
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/BalanceLimitExceeded"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/transfers": {
+      "post": {
+        "summary": "Transfer paise between accounts",
+        "description": "The source and destination must be different accounts. A transfer is applied atomically.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Use a fresh key for each new transfer. Repeating a key returns the stored status and body without applying the transfer again.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fromAccountId",
+                  "toAccountId",
+                  "amountPaise"
+                ],
+                "properties": {
+                  "fromAccountId": {
+                    "$ref": "#/components/schemas/PositiveInteger"
+                  },
+                  "toAccountId": {
+                    "$ref": "#/components/schemas/PositiveInteger"
+                  },
+                  "amountPaise": {
+                    "$ref": "#/components/schemas/PositiveInteger"
+                  }
+                }
+              },
+              "example": {
+                "fromAccountId": 1,
+                "toAccountId": 2,
+                "amountPaise": 400
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated sender and recipient balances",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "properties": {
+                    "from": {
+                      "$ref": "#/components/schemas/Account"
+                    },
+                    "to": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  }
+                },
+                "example": {
+                  "from": {
+                    "id": 1,
+                    "balancePaise": 600
+                  },
+                  "to": {
+                    "id": 2,
+                    "balancePaise": 400
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/BalanceLimitExceeded"
+          },
+          "422": {
+            "$ref": "#/components/responses/InsufficientFunds"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/accounts/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AccountId"
+        }
+      ],
+      "get": {
+        "summary": "Read an account",
+        "responses": {
+          "200": {
+            "description": "Account details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDetails"
+                },
+                "example": {
+                  "id": 1,
+                  "name": "Savings",
+                  "balancePaise": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/AccountNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "AccountId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Account ID",
+        "schema": {
+          "$ref": "#/components/schemas/PositiveInteger"
+        }
+      }
+    },
+    "schemas": {
+      "PositiveInteger": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "Account": {
+        "type": "object",
+        "required": [
+          "id",
+          "balancePaise"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PositiveInteger"
+          },
+          "balancePaise": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountDetails": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "balancePaise"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PositiveInteger"
+          },
+          "balancePaise": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A nonblank account name. Surrounding whitespace is trimmed.",
+            "nullable": true
+          }
+        }
+      }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "Invalid request data",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "INVALID_REQUEST"
+            }
+          }
+        }
+      },
+      "AccountNotFound": {
+        "description": "An account does not exist",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "ACCOUNT_NOT_FOUND"
+            }
+          }
+        }
+      },
+      "BalanceLimitExceeded": {
+        "description": "The resulting balance would exceed the safe integer limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "BALANCE_LIMIT_EXCEEDED"
+            }
+          }
+        }
+      },
+      "InsufficientFunds": {
+        "description": "The sender does not have enough funds",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "INSUFFICIENT_FUNDS"
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected server error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "INTERNAL_ERROR"
+            }
+          }
+        }
+      }
+    }
+  }
+}
